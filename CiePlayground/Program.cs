@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Globalization;
+using System.IO;
 using System.Threading;
 using At.Matus.BevMetrology;
 using At.Matus.StatisticPod;
@@ -10,50 +11,88 @@ namespace CiePlayground
     {
         public static void Main(string[] args)
         {
-            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+            Thread.CurrentThread.CurrentCulture = new CultureInfo("en-US");
 
-            SpectralQuantity lamp = SpectralQuantity.FromCieIlluminantD50();
+            int cctMin = 1900;
+            int cctMax = 3900;
+            int deltaCct = 100;
+            double constUnc = 0.000;
+            double relUnc = 0.025;
+            int drawsMonteCarlo = 1_000_000;
 
-            BevCie.ValidateDataTables();
+            int numberOfTemperatures = (cctMax - cctMin) / deltaCct;
+            int TemperatureForIndex(int i) => cctMin + i * deltaCct;
 
-            Console.WriteLine();
+            string[] filenames = {
+                "sE_P15F0T_2026.csv",
+                "sE_P30SCT_2026.csv"
+            };
 
+            foreach (var filename in filenames)
+            {
+                Console.WriteLine($"reading {filename}");
 
-            //SpectralQuantity lamp = SpectralQuantity.LoadFromCsv("SN_7-1108_Kalibrierung_FEL1000_2022_noU.csv");
+                string baseFilename = Path.GetFileNameWithoutExtension(filename);
+                SpectralQuantity photometer = SpectralQuantity.LoadFromCsv(filename);
 
-            Console.WriteLine($"Name:                          {lamp.Name}");
-            Console.WriteLine($"Number of values:              {lamp.NumberOfValues}");
-            Console.WriteLine($"Minimum wavelength:            {lamp.MinWavelength} nm");
-            Console.WriteLine($"Maximum wavelength:            {lamp.MaxWavelength} nm");
-            Console.WriteLine($"Color temperature:             {lamp.CCT:F3} K");
-            Console.WriteLine($"Color temperature stat:        {lamp.ColorTemperature.Status}");
-            Console.WriteLine($"Color temperature cd:          {lamp.ColorTemperature.ChomaticityDifference:F4}");
-            Console.WriteLine($"Distribution temperature:      {lamp.TD:F3} K");
-            Console.WriteLine($"Distribution temperature stat: {lamp.DistributionTemperature.Status}");
-            Console.WriteLine($"Distribution temperature dev:  {lamp.DistributionTemperature.RelativeDeviation*100:F0} %");
-            Console.WriteLine();
+                Console.WriteLine($"Monte Carlo start with n = {drawsMonteCarlo}");
 
-            //// basic MC simulation
-            //CovariancePod sp = new CovariancePod();
-            //SpectralQuantity lampR;
-            //for (int i = 0; i <= 100; i++)
-            //{
-            //    lampR = lamp.Randomize(0, 0.006);
-            //    if(i%10==0)
-            //        Console.Write("|");
-            //    else
-            //        Console.Write("-");
-            //    sp.Update(lampR.CCT, lampR.TD);
-            //}
-            //Console.WriteLine();
-            //Console.WriteLine();
-            //Console.WriteLine($"CCT of MC spectra: {sp.AverageValueOfX:F1} ({sp.StandardDeviationOfX:F1}) K");
-            //Console.WriteLine($"T_D of MC spectra: {sp.AverageValueOfY:F1} ({sp.StandardDeviationOfY:F1}) K");
-            //Console.WriteLine($"correlation coefficient: {sp.CorrelationCoefficient:F4}");
+                StatisticPod[] monteCarloArray = new StatisticPod[numberOfTemperatures + 1];
+                for (int i = 0; i <= numberOfTemperatures; i++)
+                {
+                    monteCarloArray[i] = new StatisticPod($"{TemperatureForIndex(i)}"); // this is a hack!
+                }
 
+                // Monte Carlo draws
+                for (int i = 0; i < drawsMonteCarlo; i++)
+                {
+                    SpectralQuantity randomizedPhotometer = photometer.Randomize(constUnc, relUnc);
+                    for (int j = 0; j <= numberOfTemperatures; j++)
+                    {
+                        double ccf = BevCie.CcfStar(randomizedPhotometer.GetValueFor, TemperatureForIndex(j));
+                        monteCarloArray[j].Update(ccf);
+                    }
+                }
+
+                Console.WriteLine("Monte Carlo done");
+
+                string outFilename = baseFilename + $"_CCF_MC.csv";
+                using (StreamWriter writer = new StreamWriter(outFilename))
+                {
+                    string csvHeader = $"T/K , ccf* , ccf*_avr , ccf*_min , ccf*_max , ccf*_stdev";
+                    writer.WriteLine(csvHeader);
+                    foreach (var dsp in monteCarloArray)
+                    {
+                        int t = int.Parse(dsp.Name);
+                        double ccf0 = BevCie.CcfStar(photometer.GetValueFor, t);
+                        string csvLine = $"{t} , {ccf0:F6} , {dsp.AverageValue:F6} , {dsp.MinimumValue:F6} , {dsp.MaximumValue:F6} , {dsp.StandardDeviation:F6}";
+                        writer.WriteLine(csvLine);
+                    }
+                }
+                Console.WriteLine($"{outFilename} created");
+
+                outFilename = baseFilename + $"_CCF_4fit.csv";
+                using (StreamWriter writer = new StreamWriter(outFilename))
+                {
+                    string csvHeader = $"T-2856 / K , ccf*-1 , u , s";
+                    writer.WriteLine(csvHeader);
+                    foreach (var dsp in monteCarloArray)
+                    {
+                        int t = int.Parse(dsp.Name); // second step of the hack
+                        int T1 = t - 2856;
+                        double ccf = BevCie.CcfStar(photometer.GetValueFor, t);
+                        double u = dsp.Range / Math.Sqrt(12.0);
+                        string csvLine = $"{T1,-4} , {ccf - 1,9:F6} , {u:F6} , {dsp.StandardDeviation:F6}";
+                        writer.WriteLine(csvLine);
+                    }
+                }
+
+                Console.WriteLine($"{outFilename} created");
+                Console.WriteLine();
+
+            }
         }
-
     }
-
 }
-    
+
+
