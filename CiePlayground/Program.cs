@@ -36,13 +36,41 @@ namespace CiePlayground
                 string baseFilename = Path.GetFileNameWithoutExtension(filename);
                 SpectralQuantity photometer = SpectralQuantity.LoadFromCsv(filename);
 
-                double current = BevCie.Integrate(photometer.GetValueFor, BevCie.CieIlluminantA);
-                double a = BevCie.Integrate(BevCie.CieIlluminantA, BevCie.CieV);
-                double k = 1000.0 / 683.0;
-                double respo = k * current / a;
+                double k = 1000.0; // µA -> nA
+                double photCurrent;
+                double photQuantity;
+                double photoResponsibility;
+                double temperature = 2855.5; // K
+                SpectralQuantity S;
 
-                Console.WriteLine($"respo(IlluminantA) = {respo:F5} nA/lx");
+                photCurrent = BevCie.Integrate(photometer.GetValueFor, BevCie.CieIlluminantA);
+                photQuantity = BevCie.K_cd * BevCie.Integrate(BevCie.CieIlluminantA, BevCie.CieV);
+                photoResponsibility = k * photCurrent / photQuantity;
+                Console.WriteLine($"respo(IlluminantA) = {photoResponsibility:F4} nA/lx");
+
+                temperature = 2755.5;
+                S = SpectralQuantity.FromPlanck(temperature, 560);
+                photCurrent = BevCie.Integrate(photometer.GetValueFor, S.GetValueFor);
+                photQuantity = BevCie.K_cd * BevCie.Integrate(S.GetValueFor, BevCie.CieV);
+                photoResponsibility = k * photCurrent / photQuantity;
+                Console.WriteLine($"respo({temperature} K) = {photoResponsibility:F4} nA/lx");
+
+                temperature = 2855.5; // K
+                S = SpectralQuantity.FromPlanck(temperature, 560);
+                photCurrent = BevCie.Integrate(photometer.GetValueFor, S.GetValueFor);
+                photQuantity = BevCie.K_cd * BevCie.Integrate(S.GetValueFor, BevCie.CieV);
+                photoResponsibility = k * photCurrent / photQuantity;
+                Console.WriteLine($"respo({temperature} K) = {photoResponsibility:F4} nA/lx");
+
+                temperature = 2955.5; // K
+                S = SpectralQuantity.FromPlanck(temperature, 560);
+                photCurrent = BevCie.Integrate(photometer.GetValueFor, S.GetValueFor);
+                photQuantity = BevCie.K_cd * BevCie.Integrate(S.GetValueFor, BevCie.CieV);
+                photoResponsibility = k * photCurrent / photQuantity;
+                Console.WriteLine($"respo({temperature} K) = {photoResponsibility:F4} nA/lx");
+
                 Console.WriteLine();
+
 
                 #region Monte Carlo for ccf*
                 //Console.WriteLine($"Monte Carlo start with n = {drawsMonteCarlo}");
