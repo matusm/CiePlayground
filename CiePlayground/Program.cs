@@ -16,9 +16,7 @@ namespace CiePlayground
             int cctMin = 1900;
             int cctMax = 3900;
             int deltaCct = 100;
-            double constUnc = 0.000;
-            double relUnc = 0.025;
-            int drawsMonteCarlo = 1_000;
+            int drawsMonteCarlo = 100_000;
 
             int numberOfTemperatures = (cctMax - cctMin) / deltaCct;
             int TemperatureForIndex(int i) => cctMin + i * deltaCct;
@@ -32,7 +30,7 @@ namespace CiePlayground
             foreach (var filename in filenames)
             {
                 // input spectral responsivities for the photometer
-                Console.WriteLine($"reading {filename}");
+                Console.WriteLine($"Filename: {filename}");
                 string baseFilename = Path.GetFileNameWithoutExtension(filename);
                 SpectralQuantity photometer = SpectralQuantityTools.LoadFromCsv(filename);
 
@@ -48,85 +46,108 @@ namespace CiePlayground
                 photoResponsibility = k * photCurrent / photQuantity;
                 Console.WriteLine($"respo(IlluminantA) = {photoResponsibility:F4} nA/lx");
 
-                temperature = 2755.5;
-                S = SpectralQuantity.FromPlanck(temperature, 560);
-                photCurrent = BevCie.Integrate(photometer.GetValueFor, S.GetValueFor);
-                photQuantity = BevCie.K_cd * BevCie.Integrate(S.GetValueFor, BevCie.CieV);
-                photoResponsibility = k * photCurrent / photQuantity;
-                Console.WriteLine($"respo({temperature} K) = {photoResponsibility:F4} nA/lx");
+                //temperature = 2755.5;
+                //S = SpectralQuantity.FromPlanck(temperature, 560);
+                //photCurrent = BevCie.Integrate(photometer.GetValueFor, S.GetValueFor);
+                //photQuantity = BevCie.K_cd * BevCie.Integrate(S.GetValueFor, BevCie.CieV);
+                //photoResponsibility = k * photCurrent / photQuantity;
+                //Console.WriteLine($"respo({temperature} K) = {photoResponsibility:F4} nA/lx");
 
-                temperature = 2855.5; // K
-                S = SpectralQuantity.FromPlanck(temperature, 560);
-                photCurrent = BevCie.Integrate(photometer.GetValueFor, S.GetValueFor);
-                photQuantity = BevCie.K_cd * BevCie.Integrate(S.GetValueFor, BevCie.CieV);
-                photoResponsibility = k * photCurrent / photQuantity;
-                Console.WriteLine($"respo({temperature} K) = {photoResponsibility:F4} nA/lx");
+                //temperature = 2855.5; // K
+                //S = SpectralQuantity.FromPlanck(temperature, 560);
+                //photCurrent = BevCie.Integrate(photometer.GetValueFor, S.GetValueFor);
+                //photQuantity = BevCie.K_cd * BevCie.Integrate(S.GetValueFor, BevCie.CieV);
+                //photoResponsibility = k * photCurrent / photQuantity;
+                //Console.WriteLine($"respo({temperature} K) = {photoResponsibility:F4} nA/lx");
 
-                temperature = 2955.5; // K
-                S = SpectralQuantity.FromPlanck(temperature, 560);
-                photCurrent = BevCie.Integrate(photometer.GetValueFor, S.GetValueFor);
-                photQuantity = BevCie.K_cd * BevCie.Integrate(S.GetValueFor, BevCie.CieV);
-                photoResponsibility = k * photCurrent / photQuantity;
-                Console.WriteLine($"respo({temperature} K) = {photoResponsibility:F4} nA/lx");
+                //temperature = 2955.5; // K
+                //S = SpectralQuantity.FromPlanck(temperature, 560);
+                //photCurrent = BevCie.Integrate(photometer.GetValueFor, S.GetValueFor);
+                //photQuantity = BevCie.K_cd * BevCie.Integrate(S.GetValueFor, BevCie.CieV);
+                //photoResponsibility = k * photCurrent / photQuantity;
+                //Console.WriteLine($"respo({temperature} K) = {photoResponsibility:F4} nA/lx");
 
-                Console.WriteLine();
-
-
-                #region Monte Carlo for ccf*
-                Console.WriteLine($"Monte Carlo start with n = {drawsMonteCarlo}");
-
-                StatisticPod[] monteCarloArray = new StatisticPod[numberOfTemperatures + 1];
-                for (int i = 0; i <= numberOfTemperatures; i++)
-                {
-                    monteCarloArray[i] = new StatisticPod($"{TemperatureForIndex(i)}"); // this is a hack!
-                }
-
-                // Monte Carlo draws
+                #region Monte Carlo for responsivity
+                Console.WriteLine($"Monte Carlo n = {drawsMonteCarlo}");
+                photQuantity = BevCie.K_cd * BevCie.Integrate(BevCie.CieIlluminantA, BevCie.CieV); // constant for all draws
+                StatisticPod responsivityPod = new StatisticPod();
+                bool correlation = true; // correlated uncertainties for all wavelengths
                 for (int i = 0; i < drawsMonteCarlo; i++)
                 {
-                    SpectralQuantity randomizedPhotometer = photometer.Randomize(true);
-                    for (int j = 0; j <= numberOfTemperatures; j++)
-                    {
-                        double ccf = BevCie.CcfStar(randomizedPhotometer.GetValueFor, TemperatureForIndex(j));
-                        monteCarloArray[j].Update(ccf);
-                    }
+                    SpectralQuantity randomizedPhotometer = photometer.Randomize(correlation);
+                    photCurrent = BevCie.Integrate(randomizedPhotometer.GetValueFor, BevCie.CieIlluminantA);
+                    photoResponsibility = k * photCurrent / photQuantity;
+                    responsivityPod.Update(photoResponsibility);
                 }
-
-                Console.WriteLine("Monte Carlo done");
-
-                string outFilename = baseFilename + $"_CCF_MC.csv";
-                using (StreamWriter writer = new StreamWriter(outFilename))
+                Console.WriteLine($"respo(IlluminantA) = {responsivityPod.AverageValue:F4} +/- {responsivityPod.StandardDeviation:F4} nA/lx (correlation={correlation})");
+                responsivityPod.Restart(); 
+                correlation = false; // uncorrelated uncertainties for all wavelengths
+                for (int i = 0; i < drawsMonteCarlo; i++)
                 {
-                    string csvHeader = $"T/K , ccf* , ccf*_avr , ccf*_min , ccf*_max , ccf*_stdev";
-                    writer.WriteLine(csvHeader);
-                    foreach (var dsp in monteCarloArray)
-                    {
-                        int t = int.Parse(dsp.Name);
-                        double ccf0 = BevCie.CcfStar(photometer.GetValueFor, t);
-                        string csvLine = $"{t} , {ccf0:F6} , {dsp.AverageValue:F6} , {dsp.MinimumValue:F6} , {dsp.MaximumValue:F6} , {dsp.StandardDeviation:F6}";
-                        writer.WriteLine(csvLine);
-                    }
+                    SpectralQuantity randomizedPhotometer = photometer.Randomize(correlation);
+                    photCurrent = BevCie.Integrate(randomizedPhotometer.GetValueFor, BevCie.CieIlluminantA);
+                    photoResponsibility = k * photCurrent / photQuantity;
+                    responsivityPod.Update(photoResponsibility);
                 }
-                Console.WriteLine($"{outFilename} created");
-
-                outFilename = baseFilename + $"_CCF_4fit.csv";
-                using (StreamWriter writer = new StreamWriter(outFilename))
-                {
-                    string csvHeader = $"T-2856 / K , ccf*-1 , s";
-                    writer.WriteLine(csvHeader);
-                    foreach (var dsp in monteCarloArray)
-                    {
-                        int t = int.Parse(dsp.Name); // second step of the hack
-                        int T1 = t - 2856;
-                        double ccf = BevCie.CcfStar(photometer.GetValueFor, t);
-                        string csvLine = $"{T1,-4} , {ccf - 1,9:F6} , {dsp.StandardDeviation:F6}";
-                        writer.WriteLine(csvLine);
-                    }
-                }
-
-                Console.WriteLine($"{outFilename} created");
+                Console.WriteLine($"respo(IlluminantA) = {responsivityPod.AverageValue:F4} +/- {responsivityPod.StandardDeviation:F4} nA/lx (correlation={correlation})");
                 Console.WriteLine();
                 #endregion
+
+                //#region Monte Carlo for ccf*
+                //Console.WriteLine($"Monte Carlo start with n = {drawsMonteCarlo}");
+
+                //StatisticPod[] monteCarloArray = new StatisticPod[numberOfTemperatures + 1];
+                //for (int i = 0; i <= numberOfTemperatures; i++)
+                //{
+                //    monteCarloArray[i] = new StatisticPod($"{TemperatureForIndex(i)}"); // this is a hack!
+                //}
+
+                //// Monte Carlo draws
+                //for (int i = 0; i < drawsMonteCarlo; i++)
+                //{
+                //    SpectralQuantity randomizedPhotometer = photometer.Randomize(true);
+                //    for (int j = 0; j <= numberOfTemperatures; j++)
+                //    {
+                //        double ccf = BevCie.CcfStar(randomizedPhotometer.GetValueFor, TemperatureForIndex(j));
+                //        monteCarloArray[j].Update(ccf);
+                //    }
+                //}
+
+                //Console.WriteLine("Monte Carlo done");
+
+                //string outFilename = baseFilename + $"_CCF_MC.csv";
+                //using (StreamWriter writer = new StreamWriter(outFilename))
+                //{
+                //    string csvHeader = $"T/K , ccf* , ccf*_avr , ccf*_min , ccf*_max , ccf*_stdev";
+                //    writer.WriteLine(csvHeader);
+                //    foreach (var dsp in monteCarloArray)
+                //    {
+                //        int t = int.Parse(dsp.Name);
+                //        double ccf0 = BevCie.CcfStar(photometer.GetValueFor, t);
+                //        string csvLine = $"{t} , {ccf0:F6} , {dsp.AverageValue:F6} , {dsp.MinimumValue:F6} , {dsp.MaximumValue:F6} , {dsp.StandardDeviation:F6}";
+                //        writer.WriteLine(csvLine);
+                //    }
+                //}
+                //Console.WriteLine($"{outFilename} created");
+
+                //outFilename = baseFilename + $"_CCF_4fit.csv";
+                //using (StreamWriter writer = new StreamWriter(outFilename))
+                //{
+                //    string csvHeader = $"T-2856 / K , ccf*-1 , s";
+                //    writer.WriteLine(csvHeader);
+                //    foreach (var dsp in monteCarloArray)
+                //    {
+                //        int t = int.Parse(dsp.Name); // second step of the hack
+                //        int T1 = t - 2856;
+                //        double ccf = BevCie.CcfStar(photometer.GetValueFor, t);
+                //        string csvLine = $"{T1,-4} , {ccf - 1,9:F6} , {dsp.StandardDeviation:F6}";
+                //        writer.WriteLine(csvLine);
+                //    }
+                //}
+
+                //Console.WriteLine($"{outFilename} created");
+                //Console.WriteLine();
+                //#endregion
 
             }
         }
