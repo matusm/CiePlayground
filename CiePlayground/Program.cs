@@ -18,7 +18,7 @@ namespace CiePlayground
             int deltaCct = 100;
             double constUnc = 0.000;
             double relUnc = 0.025;
-            int drawsMonteCarlo = 1_000_000;
+            int drawsMonteCarlo = 1_000;
 
             int numberOfTemperatures = (cctMax - cctMin) / deltaCct;
             int TemperatureForIndex(int i) => cctMin + i * deltaCct;
@@ -34,7 +34,7 @@ namespace CiePlayground
                 // input spectral responsivities for the photometer
                 Console.WriteLine($"reading {filename}");
                 string baseFilename = Path.GetFileNameWithoutExtension(filename);
-                SpectralQuantity photometer = SpectralQuantity.LoadFromCsv(filename);
+                SpectralQuantity photometer = SpectralQuantityTools.LoadFromCsv(filename);
 
                 double k = 1000.0; // µA -> nA
                 double photCurrent;
@@ -73,60 +73,59 @@ namespace CiePlayground
 
 
                 #region Monte Carlo for ccf*
-                //Console.WriteLine($"Monte Carlo start with n = {drawsMonteCarlo}");
+                Console.WriteLine($"Monte Carlo start with n = {drawsMonteCarlo}");
 
-                //StatisticPod[] monteCarloArray = new StatisticPod[numberOfTemperatures + 1];
-                //for (int i = 0; i <= numberOfTemperatures; i++)
-                //{
-                //    monteCarloArray[i] = new StatisticPod($"{TemperatureForIndex(i)}"); // this is a hack!
-                //}
+                StatisticPod[] monteCarloArray = new StatisticPod[numberOfTemperatures + 1];
+                for (int i = 0; i <= numberOfTemperatures; i++)
+                {
+                    monteCarloArray[i] = new StatisticPod($"{TemperatureForIndex(i)}"); // this is a hack!
+                }
 
-                //// Monte Carlo draws
-                //for (int i = 0; i < drawsMonteCarlo; i++)
-                //{
-                //    SpectralQuantity randomizedPhotometer = photometer.Randomize(constUnc, relUnc);
-                //    for (int j = 0; j <= numberOfTemperatures; j++)
-                //    {
-                //        double ccf = BevCie.CcfStar(randomizedPhotometer.GetValueFor, TemperatureForIndex(j));
-                //        monteCarloArray[j].Update(ccf);
-                //    }
-                //}
+                // Monte Carlo draws
+                for (int i = 0; i < drawsMonteCarlo; i++)
+                {
+                    SpectralQuantity randomizedPhotometer = photometer.Randomize(true);
+                    for (int j = 0; j <= numberOfTemperatures; j++)
+                    {
+                        double ccf = BevCie.CcfStar(randomizedPhotometer.GetValueFor, TemperatureForIndex(j));
+                        monteCarloArray[j].Update(ccf);
+                    }
+                }
 
-                //Console.WriteLine("Monte Carlo done");
+                Console.WriteLine("Monte Carlo done");
 
-                //string outFilename = baseFilename + $"_CCF_MC.csv";
-                //using (StreamWriter writer = new StreamWriter(outFilename))
-                //{
-                //    string csvHeader = $"T/K , ccf* , ccf*_avr , ccf*_min , ccf*_max , ccf*_stdev";
-                //    writer.WriteLine(csvHeader);
-                //    foreach (var dsp in monteCarloArray)
-                //    {
-                //        int t = int.Parse(dsp.Name);
-                //        double ccf0 = BevCie.CcfStar(photometer.GetValueFor, t);
-                //        string csvLine = $"{t} , {ccf0:F6} , {dsp.AverageValue:F6} , {dsp.MinimumValue:F6} , {dsp.MaximumValue:F6} , {dsp.StandardDeviation:F6}";
-                //        writer.WriteLine(csvLine);
-                //    }
-                //}
-                //Console.WriteLine($"{outFilename} created");
+                string outFilename = baseFilename + $"_CCF_MC.csv";
+                using (StreamWriter writer = new StreamWriter(outFilename))
+                {
+                    string csvHeader = $"T/K , ccf* , ccf*_avr , ccf*_min , ccf*_max , ccf*_stdev";
+                    writer.WriteLine(csvHeader);
+                    foreach (var dsp in monteCarloArray)
+                    {
+                        int t = int.Parse(dsp.Name);
+                        double ccf0 = BevCie.CcfStar(photometer.GetValueFor, t);
+                        string csvLine = $"{t} , {ccf0:F6} , {dsp.AverageValue:F6} , {dsp.MinimumValue:F6} , {dsp.MaximumValue:F6} , {dsp.StandardDeviation:F6}";
+                        writer.WriteLine(csvLine);
+                    }
+                }
+                Console.WriteLine($"{outFilename} created");
 
-                //outFilename = baseFilename + $"_CCF_4fit.csv";
-                //using (StreamWriter writer = new StreamWriter(outFilename))
-                //{
-                //    string csvHeader = $"T-2856 / K , ccf*-1 , u , s";
-                //    writer.WriteLine(csvHeader);
-                //    foreach (var dsp in monteCarloArray)
-                //    {
-                //        int t = int.Parse(dsp.Name); // second step of the hack
-                //        int T1 = t - 2856;
-                //        double ccf = BevCie.CcfStar(photometer.GetValueFor, t);
-                //        double u = dsp.Range / Math.Sqrt(12.0);
-                //        string csvLine = $"{T1,-4} , {ccf - 1,9:F6} , {u:F6} , {dsp.StandardDeviation:F6}";
-                //        writer.WriteLine(csvLine);
-                //    }
-                //}
+                outFilename = baseFilename + $"_CCF_4fit.csv";
+                using (StreamWriter writer = new StreamWriter(outFilename))
+                {
+                    string csvHeader = $"T-2856 / K , ccf*-1 , s";
+                    writer.WriteLine(csvHeader);
+                    foreach (var dsp in monteCarloArray)
+                    {
+                        int t = int.Parse(dsp.Name); // second step of the hack
+                        int T1 = t - 2856;
+                        double ccf = BevCie.CcfStar(photometer.GetValueFor, t);
+                        string csvLine = $"{T1,-4} , {ccf - 1,9:F6} , {dsp.StandardDeviation:F6}";
+                        writer.WriteLine(csvLine);
+                    }
+                }
 
-                //Console.WriteLine($"{outFilename} created");
-                //Console.WriteLine();
+                Console.WriteLine($"{outFilename} created");
+                Console.WriteLine();
                 #endregion
 
             }
