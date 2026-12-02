@@ -16,7 +16,7 @@ namespace CiePlayground
             int cctMin = 1900;
             int cctMax = 3900;
             int deltaCct = 100;
-            int drawsMonteCarlo = 100_000;
+            int drawsMonteCarlo = 10_000;
 
             int numberOfTemperatures = (cctMax - cctMin) / deltaCct;
             int TemperatureForIndex(int i) => cctMin + i * deltaCct;
@@ -45,6 +45,10 @@ namespace CiePlayground
                 photQuantity = BevCie.K_cd * BevCie.Integrate(BevCie.CieIlluminantA, BevCie.CieV);
                 photoResponsibility = k * photCurrent / photQuantity;
                 Console.WriteLine($"respo(IlluminantA) = {photoResponsibility:F4} nA/lx");
+                photCurrent = BevCie.Integrate(photometer.GetValueFor, BevCie.CieIlluminantL41);
+                photQuantity = BevCie.K_cd * BevCie.Integrate(BevCie.CieIlluminantL41, BevCie.CieV);
+                photoResponsibility = k * photCurrent / photQuantity;
+                Console.WriteLine($"respo(IlluminantL41) = {photoResponsibility:F4} nA/lx");
 
                 //temperature = 2755.5;
                 //S = SpectralQuantity.FromPlanck(temperature, 560);
@@ -79,7 +83,7 @@ namespace CiePlayground
                     photoResponsibility = k * photCurrent / photQuantity;
                     responsivityPod.Update(photoResponsibility);
                 }
-                Console.WriteLine($"respo(IlluminantA) = {responsivityPod.AverageValue:F4} +/- {responsivityPod.StandardDeviation:F4} nA/lx (correlation={correlation})");
+                Console.WriteLine($"respo(IlluminantA)   = {responsivityPod.AverageValue:F4} +/- {responsivityPod.StandardDeviation:F4} nA/lx (correlation={correlation})");
                 responsivityPod.Restart(); 
                 correlation = false; // uncorrelated uncertainties for all wavelengths
                 for (int i = 0; i < drawsMonteCarlo; i++)
@@ -89,7 +93,37 @@ namespace CiePlayground
                     photoResponsibility = k * photCurrent / photQuantity;
                     responsivityPod.Update(photoResponsibility);
                 }
-                Console.WriteLine($"respo(IlluminantA) = {responsivityPod.AverageValue:F4} +/- {responsivityPod.StandardDeviation:F4} nA/lx (correlation={correlation})");
+                Console.WriteLine($"respo(IlluminantA)   = {responsivityPod.AverageValue:F4} +/- {responsivityPod.StandardDeviation:F4} nA/lx (correlation={correlation})");
+
+                photQuantity = BevCie.K_cd * BevCie.Integrate(BevCie.CieIlluminantL41, BevCie.CieV); // constant for all draws
+                responsivityPod.Restart();
+                correlation = true; // correlated uncertainties for all wavelengths
+                for (int i = 0; i < drawsMonteCarlo; i++)
+                {
+                    SpectralQuantity randomizedPhotometer = photometer.Randomize(correlation);
+                    photCurrent = BevCie.Integrate(randomizedPhotometer.GetValueFor, BevCie.CieIlluminantL41);
+                    photoResponsibility = k * photCurrent / photQuantity;
+                    responsivityPod.Update(photoResponsibility);
+                }
+                Console.WriteLine($"respo(IlluminantL41) = {responsivityPod.AverageValue:F4} +/- {responsivityPod.StandardDeviation:F4} nA/lx (correlation={correlation})");
+                responsivityPod.Restart();
+                correlation = false; // uncorrelated uncertainties for all wavelengths
+                for (int i = 0; i < drawsMonteCarlo; i++)
+                {
+                    SpectralQuantity randomizedPhotometer = photometer.Randomize(correlation);
+                    photCurrent = BevCie.Integrate(randomizedPhotometer.GetValueFor, BevCie.CieIlluminantL41);
+                    photoResponsibility = k * photCurrent / photQuantity;
+                    responsivityPod.Update(photoResponsibility);
+                }
+                Console.WriteLine($"respo(IlluminantL41) = {responsivityPod.AverageValue:F4} +/- {responsivityPod.StandardDeviation:F4} nA/lx (correlation={correlation})");
+
+
+
+
+
+
+
+
                 Console.WriteLine();
                 #endregion
 
