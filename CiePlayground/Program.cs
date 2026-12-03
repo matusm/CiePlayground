@@ -50,6 +50,10 @@ namespace CiePlayground
                 photoResponsibility = k * photCurrent / photQuantity;
                 Console.WriteLine($"respo(IlluminantL41) = {photoResponsibility:F4} nA/lx");
 
+                var ccfStar = BevCie.CcfStar(photometer.GetValueFor, BevCie.CieIlluminantL41);
+
+                Console.WriteLine($"ccf*(L41) = {ccfStar:F4}");
+
                 //temperature = 2755.5;
                 //S = SpectralQuantity.FromPlanck(temperature, 560);
                 //photCurrent = BevCie.Integrate(photometer.GetValueFor, S.GetValueFor);
